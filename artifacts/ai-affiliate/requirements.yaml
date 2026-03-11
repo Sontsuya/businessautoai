@@ -1,0 +1,21 @@
+packages:
+  "framer-motion": "For premium scroll animations and page transitions"
+  "react-helmet-async": "For managing SEO meta tags and page titles dynamically"
+  "@hookform/resolvers": "For Zod form validation in the Contact page"
+  "react-hook-form": "For robust form state management"
+
+images:
+  - path: "artifacts/ai-affiliate/public/images/hero-bg.png"
+    description: "Abstract deep navy and bright blue gradient mesh with subtle tech data patterns, clean corporate style, 3D flowing soft waves"
+    aspect_ratio: "16:9"
+  - path: "artifacts/ai-affiliate/public/images/about-team.png"
+    description: "Minimalist abstract illustration of a professional diverse team working on laptops with floating ai icons, corporate blue and navy palette, white background"
+    aspect_ratio: "16:9"
+  - path: "artifacts/ai-affiliate/public/images/newsletter-bg.png"
+    description: "Soft geometric shapes in light blue and white, subtle shadow, professional corporate aesthetic, clean and modern"
+    aspect_ratio: "16:9"
+
+notes:
+  - Entirely static frontend application built for affiliate marketing.
+  - No backend API integration required; all product and blog data is hardcoded in frontend data files.
+  - Uses wouter for routing and framer-motion for page transitions.
