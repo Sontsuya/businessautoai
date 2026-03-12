@@ -134,6 +134,68 @@ export default function ToolReview() {
               </div>
             </section>
 
+            {/* Who It's Best For */}
+            <section>
+              <h2 className="text-2xl font-display font-bold text-slate-900 mb-6">Who Is {tool.name} Best For?</h2>
+              <Card className="border-slate-200 shadow-sm">
+                <CardContent className="p-8">
+                  <div className="flex items-start gap-4 mb-6">
+                    <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${tool.color} shrink-0 flex items-center justify-center`}>
+                      <CheckCircle2 className="w-7 h-7 text-white" />
+                    </div>
+                    <div>
+                      <p className="text-slate-500 text-sm uppercase tracking-wide font-semibold mb-1">Ideal User</p>
+                      <p className="text-xl font-bold text-slate-900">{tool.bestFor}</p>
+                    </div>
+                  </div>
+                  <p className="text-slate-700 leading-relaxed">
+                    {tool.overview}
+                  </p>
+                  <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {tool.pros.map((pro, idx) => (
+                      <div key={idx} className="flex items-start gap-2 bg-slate-50 rounded-lg p-3">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
+                        <span className="text-sm text-slate-700">{pro}</span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </section>
+
+            <hr className="border-slate-200" />
+
+            {/* Pricing */}
+            <section>
+              <h2 className="text-2xl font-display font-bold text-slate-900 mb-6">Pricing & Plans</h2>
+              <Card className="border-slate-200 shadow-sm overflow-hidden">
+                <div className={`h-2 w-full bg-gradient-to-r ${tool.color}`} />
+                <CardContent className="p-8">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 mb-8">
+                    <div>
+                      <p className="text-sm text-slate-500 mb-1 uppercase tracking-wide font-semibold">Starts At</p>
+                      <p className="text-3xl font-display font-bold text-slate-900">{tool.pricing}</p>
+                    </div>
+                    <Button asChild size="lg" className="bg-blue-600 hover:bg-blue-700 px-8">
+                      <a href="#" rel="nofollow sponsored" target="_blank">
+                        View Pricing Plans <ExternalLink className="w-4 h-4 ml-2" />
+                      </a>
+                    </Button>
+                  </div>
+                  <div className="bg-amber-50 border border-amber-100 rounded-xl p-4">
+                    <p className="text-sm text-amber-800">
+                      <strong>Pro Tip:</strong> Most tools offer a free trial or money-back guarantee. Always test before committing to an annual plan. Prices are subject to change — check the official website for current rates.
+                    </p>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-4">
+                    * Affiliate disclosure: We may earn a commission if you purchase through our links at no extra cost to you.
+                  </p>
+                </CardContent>
+              </Card>
+            </section>
+
+            <hr className="border-slate-200" />
+
             {/* Verdict */}
             <section>
               <Card className="border-blue-100 bg-gradient-to-br from-blue-50 to-indigo-50 shadow-sm">
