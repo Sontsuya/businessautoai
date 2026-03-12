@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { ArrowRight, CheckCircle2, BarChart3, PenTool, Mail, Settings, Zap, Video, Star, Users } from "lucide-react";
+import { ArrowRight, CheckCircle2, BarChart3, PenTool, Mail, Zap, Video, Star, Users, Globe, MessageSquare, ShoppingBag } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { SeoMeta } from "@/components/shared/SeoMeta";
 import { Button } from "@/components/ui/button";
@@ -10,16 +10,24 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 export default function Home() {
-  const featuredTools = tools.slice(0, 4);
+  // Pick one featured tool from each of 4 different categories for variety
+  const featuredTools = [
+    tools.find(t => t.slug === "jasper")!,
+    tools.find(t => t.slug === "canva")!,
+    tools.find(t => t.slug === "zapier")!,
+    tools.find(t => t.slug === "shopify")!,
+  ].filter(Boolean);
   const latestPosts = blogPosts.slice(0, 3);
 
   const categories = [
-    { name: "Writing/Content", icon: PenTool, count: "5+ tools" },
-    { name: "SEO/Marketing", icon: BarChart3, count: "8+ tools" },
-    { name: "CRM/Sales", icon: Users, count: "4+ tools" },
-    { name: "Design", icon: PenTool, count: "6+ tools" }, // fallback icon
-    { name: "Automation", icon: Zap, count: "3+ tools" },
-    { name: "Email", icon: Mail, count: "5+ tools" },
+    { name: "AI Website Builders", icon: Globe, count: "3 tools", slug: "AI Website Builders" },
+    { name: "AI Writing & Content", icon: PenTool, count: "3 tools", slug: "AI Writing & Content" },
+    { name: "AI Video Tools", icon: Video, count: "3 tools", slug: "AI Video Tools" },
+    { name: "Automation", icon: Zap, count: "3 tools", slug: "Automation" },
+    { name: "Design", icon: Star, count: "2 tools", slug: "Design" },
+    { name: "Chatbots & Support", icon: MessageSquare, count: "3 tools", slug: "Chatbots & Support" },
+    { name: "Marketing & SEO", icon: BarChart3, count: "6 tools", slug: "Marketing & SEO" },
+    { name: "Business & Platforms", icon: ShoppingBag, count: "5 tools", slug: "Business & Platforms" },
   ];
 
   return (
@@ -107,11 +115,11 @@ export default function Home() {
             <p className="text-slate-600">Solve specific business bottlenecks with targeted AI solutions.</p>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4">
             {categories.map((category, idx) => {
               const Icon = category.icon;
               return (
-                <Link key={idx} href={`/best-ai-tools?category=${category.name.split('/')[0]}`}>
+                <Link key={idx} href={`/best-ai-tools?category=${encodeURIComponent(category.slug)}`}>
                   <Card className="hover-elevate cursor-pointer border-slate-200 hover:border-blue-300 transition-colors group h-full">
                     <CardContent className="p-6 flex flex-col items-center text-center justify-center h-full gap-3">
                       <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform group-hover:bg-blue-600 group-hover:text-white">

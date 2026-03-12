@@ -187,6 +187,88 @@ export const blogPosts: BlogPost[] = [
     readTime: "6 min read",
     category: "Email Marketing",
     featuredTool: "convertkit"
+  },
+  {
+    id: "b7",
+    slug: "best-ai-video-tools-2025",
+    title: "Best AI Video Tools for Small Businesses in 2025",
+    excerpt: "You no longer need a camera, crew, or budget to create professional video content. Here are the top AI video platforms transforming small business marketing.",
+    content: `
+      <h2>Video Is No Longer Optional</h2>
+      <p>Short-form video is the single highest-converting content format across every major platform — Instagram, TikTok, YouTube Shorts, and LinkedIn. But creating video content consistently is expensive and time-consuming.</p>
+
+      <p>AI video tools have changed this equation entirely. Here's how to choose the right one for your business.</p>
+
+      <h3>Runway: For the Creative Director</h3>
+      <p>If you want to generate cinematic video clips from a text prompt, Runway's Gen-3 Alpha is state of the art. Type a description and receive a polished 10-second video clip ready for social media. It's best for marketers who want visually impressive, creative content without a film crew.</p>
+
+      <h3>Pictory: For the Content Repurposer</h3>
+      <p>Already writing blog posts? Pictory transforms your written content into engaging videos automatically. Paste your article URL, and Pictory selects relevant stock footage, adds captions, and builds a complete video. This is the most efficient workflow for content-heavy businesses.</p>
+
+      <h3>Synthesia: For the Educator</h3>
+      <p>Creating training materials, onboarding videos, or explainer content? Synthesia's AI avatars speak your script in 120+ languages. No camera, no studio, no talent fees. Companies like Google and BBC use Synthesia to produce internal and marketing videos at scale.</p>
+
+      <h3>Which Tool Is Right for You?</h3>
+      <p>Evaluate based on your use case: creative ads and social content (Runway), content repurposing (Pictory), or educational and training videos (Synthesia). Many businesses use a combination of all three.</p>
+    `,
+    author: "AISmallBiz Team",
+    date: "Mar 05, 2025",
+    readTime: "6 min read",
+    category: "AI Video",
+    featuredTool: "runway"
+  },
+  {
+    id: "b8",
+    slug: "durable-ai-vs-wix-vs-squarespace",
+    title: "Durable AI vs Wix vs Squarespace: Which Website Builder Wins in 2025?",
+    excerpt: "Three very different approaches to building a business website. We break down which one deserves your money based on your specific needs.",
+    content: `
+      <h2>Three Completely Different Tools</h2>
+      <p>When comparing Durable AI, Wix, and Squarespace, you're not comparing apples to apples — you're comparing three fundamentally different philosophies about what a website builder should do.</p>
+
+      <h3>Durable AI: Speed Above All</h3>
+      <p>Durable's entire value proposition is a 30-second website. You tell it your business name and industry, and it generates a complete website with copy, images, and a contact form. There's no template selection, no drag-and-drop. If you need to be online today and don't care about deep customization, nothing comes close to Durable's speed.</p>
+
+      <h3>Wix: Flexibility Champion</h3>
+      <p>Wix lets you place any element anywhere on the page, access an app marketplace with 300+ add-ons, and supports everything from booking systems to online stores. The Wix ADI AI builder is intelligent but still requires more setup than Durable. Wix is the most flexible option and has a free plan to get started.</p>
+
+      <h3>Squarespace: Design Excellence</h3>
+      <p>If your brand is your product — photography, architecture, fashion, fine dining — Squarespace's templates are incomparably beautiful. Every design is pixel-perfect and mobile-responsive by default. Recent AI features like Blueprint AI make setup much faster.</p>
+
+      <h3>The Bottom Line</h3>
+      <p>Service business that needs to go live today? Durable. Need a flexible all-in-one with a free plan? Wix. Prioritize stunning design and brand credibility? Squarespace.</p>
+    `,
+    author: "AISmallBiz Team",
+    date: "Feb 22, 2025",
+    readTime: "7 min read",
+    category: "Website Builders",
+    featuredTool: "durable-ai"
+  },
+  {
+    id: "b9",
+    slug: "tidio-chatbot-small-business",
+    title: "How Tidio's AI Chatbot Can Handle 70% of Your Customer Support",
+    excerpt: "Stop spending hours answering the same 10 questions. Here's how to set up Tidio's Lyro AI chatbot to handle FAQs automatically.",
+    content: `
+      <h2>The Support Bottleneck Every Small Business Faces</h2>
+      <p>For most small businesses, the same questions hit the inbox every single day: "What are your hours?", "Do you ship internationally?", "How do I return an item?" Answering these manually is a soul-crushing waste of your most valuable resource — time.</p>
+
+      <p>Tidio's Lyro AI chatbot, powered by Claude, can learn the answers to these questions from your website and handle them automatically — 24 hours a day, 7 days a week.</p>
+
+      <h3>Setup in Under 30 Minutes</h3>
+      <p>Tidio's onboarding is genuinely one of the smoothest of any SaaS product. Install the widget (Shopify and WordPress both have one-click installs), point Lyro at your FAQ page or knowledge base, and it will train itself automatically. Review and publish.</p>
+
+      <h3>The Handoff Feature</h3>
+      <p>Lyro is smart enough to know when it doesn't know something. When a customer asks a complex question outside Lyro's knowledge, it seamlessly transfers the conversation to a human agent via live chat. No frustrating dead ends for the customer.</p>
+
+      <h3>ROI You Can Measure</h3>
+      <p>Tidio provides dashboards showing exactly how many conversations Lyro resolved without human intervention. Most businesses see 50-70% automation rates within the first month, which translates directly to hours saved every week.</p>
+    `,
+    author: "AISmallBiz Team",
+    date: "Mar 01, 2025",
+    readTime: "5 min read",
+    category: "Chatbots & Support",
+    featuredTool: "tidio"
   }
 ];
 
