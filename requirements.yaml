@@ -1,0 +1,12 @@
+packages:
+  "framer-motion": "For premium smooth page transitions and scroll animations"
+  "lucide-react": "For beautiful consistent icons"
+  "clsx": "For conditional class merging"
+  "tailwind-merge": "For merging tailwind classes safely"
+images:
+  - path: "artifacts/businessautoai/public/images/hero-bg.png"
+    description: "Abstract premium technology background, very subtle light mode, soft white and light blue geometric gradients, minimal depth, suitable for a professional SaaS software review site hero section"
+    aspect_ratio: "16:9"
+notes:
+  - "App is purely static client-side for routing as requested."
+  - "Using a mock data file combined with TanStack Query to simulate data fetching while remaining serverless."
