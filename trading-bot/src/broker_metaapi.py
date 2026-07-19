@@ -29,6 +29,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
+
+import pandas as pd
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +86,34 @@ class BrokerAdapter:
     async def has_open_position(self, symbol: str) -> bool:
         positions = await self._connection.get_positions()
         return any(p["symbol"] == symbol for p in positions)
+
+    async def get_candles(self, symbol: str, timeframe: str, limit: int = 300) -> pd.DataFrame:
+        """Fetch recent OHLC candles as a dataframe indexed by time.
+
+        NOTE: verify `get_historical_candles`'s exact signature against your
+        installed metaapi-cloud-sdk version's docs
+        (https://metaapi.cloud/docs/client/python/) - it may differ by
+        release.
+        """
+        candles = await self._connection.get_historical_candles(
+            symbol=symbol, timeframe=timeframe, start_time=None, limit=limit,
+        )
+        df = pd.DataFrame(candles)
+        df["time"] = pd.to_datetime(df["time"])
+        df = df.set_index("time").rename(columns={"tickVolume": "volume"})
+        return df[["open", "high", "low", "close", "volume"]].sort_index()
+
+    async def get_closed_deals(self, since: datetime) -> list[dict]:
+        """Fetch closing deals since `since` (UTC), for risk-manager reconciliation.
+
+        NOTE: verify `get_deals_by_time_range`'s exact signature against your
+        installed metaapi-cloud-sdk version's docs - some versions expose
+        this on the RPC connection, others via a history-storage object. If
+        this raises AttributeError, adjust to match your version before
+        relying on the live circuit breaker being accurate.
+        """
+        until = datetime.now(timezone.utc)
+        return await self._connection.get_deals_by_time_range(since, until)
 
     async def place_order(self, intent: OrderIntent) -> dict | None:
         if not self.live_enabled:

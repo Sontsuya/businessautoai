@@ -28,6 +28,8 @@ class Config:
     max_daily_loss_pct: float
     max_consecutive_losses: int
     starting_balance: float
+    spread_pips: float
+    commission_per_lot_round_turn: float
 
     ema_fast: int
     ema_slow: int
@@ -39,6 +41,7 @@ class Config:
     atr_mult_sl: float
     atr_mult_tp: float
     orb_minutes: int
+    orb_session_start_hour: int
     bollinger_period: int
     bollinger_std: float
 
@@ -70,6 +73,8 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         max_daily_loss_pct=raw["max_daily_loss_pct"],
         max_consecutive_losses=raw["max_consecutive_losses"],
         starting_balance=raw["starting_balance"],
+        spread_pips=raw.get("spread_pips", 0.0),
+        commission_per_lot_round_turn=raw.get("commission_per_lot_round_turn", 0.0),
         ema_fast=raw["ema_fast"],
         ema_slow=raw["ema_slow"],
         ema_trend_filter=raw["ema_trend_filter"],
@@ -80,6 +85,7 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         atr_mult_sl=raw["atr_mult_sl"],
         atr_mult_tp=raw["atr_mult_tp"],
         orb_minutes=raw["orb_minutes"],
+        orb_session_start_hour=raw.get("orb_session_start_hour", 0),
         bollinger_period=raw["bollinger_period"],
         bollinger_std=raw["bollinger_std"],
         out_of_sample_fraction=raw["out_of_sample_fraction"],

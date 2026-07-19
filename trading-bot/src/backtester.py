@@ -11,9 +11,12 @@ not chosen to flatter results):
   first exit check happens on the following bar. This slightly
   understates how fast a stop can be hit, but avoids ambiguity about
   what happened before vs. after the entry within one bar.
-* No spread/commission/slippage is modeled yet. Real HFM spreads and
-  swaps will eat into every one of these numbers - treat backtest output
-  as an upper bound on real performance, not a forecast.
+* Spread and commission ARE modeled as a fixed round-turn cost per trade
+  (`cfg.spread_pips`, `cfg.commission_per_lot_round_turn`) - but slippage
+  (getting filled worse than the requested price during fast moves) is
+  not, and real spreads widen around news/session opens. Set the config
+  values to what HFM actually charges on your account type, and still
+  treat backtest output as an upper bound, not a forecast.
 """
 from __future__ import annotations
 
@@ -141,7 +144,10 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
                 exit_price, reason = position["tp"], "tp"
 
             if exit_price is not None:
-                pnl = (exit_price - position["entry"]) * direction * position["lots"] * cfg.contract_size
+                gross_pnl = (exit_price - position["entry"]) * direction * position["lots"] * cfg.contract_size
+                spread_cost = cfg.spread_pips * cfg.pip_size * position["lots"] * cfg.contract_size
+                commission_cost = cfg.commission_per_lot_round_turn * position["lots"]
+                pnl = gross_pnl - spread_cost - commission_cost
                 equity += pnl
                 trades.append(
                     Trade(position["entry_time"], ts, direction, position["entry"], exit_price, position["lots"], pnl, reason)
@@ -149,7 +155,7 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
                 risk_mgr.record_trade_result(day, pnl)
                 position = None
 
-        if position is None and not pd.isna(prev.get("signal", 0)) and prev["signal"] != 0:
+        if position is None and prev["signal"] != 0:
             sl_dist, tp_dist = prev["sl_dist"], prev["tp_dist"]
             if not pd.isna(sl_dist) and sl_dist > 0:
                 can_trade, _ = risk_mgr.can_trade(day, equity)

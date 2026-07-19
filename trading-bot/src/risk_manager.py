@@ -39,6 +39,9 @@ def position_size(
     """
     target_risk_amount = equity * risk_pct
 
+    if target_risk_amount <= 0:
+        return SizingResult(0.0, 0.0, target_risk_amount, "equity * risk_pct is <= 0, nothing to size")
+
     if stop_distance_price <= 0:
         return SizingResult(0.0, 0.0, target_risk_amount, "invalid stop distance <= 0")
 
@@ -75,7 +78,20 @@ def position_size(
 
 
 class RiskManager:
-    """Tracks daily loss and consecutive-loss circuit breakers across trades."""
+    """Tracks daily loss and consecutive-loss circuit breakers across trades.
+
+    Both breakers are day-scoped "cool down until tomorrow" halts, not a
+    permanent kill switch: once either trips, no new trades are opened for
+    the rest of that calendar day, and both counters clear at the next new
+    day. This mirrors a standard day-trading discipline rule ("3 losses in
+    a row? stop for today") and, importantly, keeps a single bad stretch
+    early in a backtest from silently freezing the strategy for the rest
+    of the multi-year sample - a strategy that recovers from a rough week
+    should get the chance to prove that in the numbers.
+
+    Equity depletion (balance <= 0) is a separate, unconditional halt -
+    there's nothing to size a trade against at that point.
+    """
 
     def __init__(self, max_daily_loss_pct: float, max_consecutive_losses: int):
         self.max_daily_loss_pct = max_daily_loss_pct
@@ -83,12 +99,14 @@ class RiskManager:
         self.consecutive_losses = 0
         self.daily_loss = 0.0
         self._current_day = None
-        self.halted_for_review = False
+        self.halted_today = False
 
     def _roll_day(self, day) -> None:
         if day != self._current_day:
             self._current_day = day
             self.daily_loss = 0.0
+            self.consecutive_losses = 0
+            self.halted_today = False
 
     def record_trade_result(self, day, pnl: float) -> None:
         self._roll_day(day)
@@ -100,15 +118,14 @@ class RiskManager:
 
     def can_trade(self, day, equity: float) -> tuple[bool, str]:
         self._roll_day(day)
-        if self.halted_for_review:
-            return False, "halted: max consecutive losses hit, manual review required"
+        if equity <= 0:
+            return False, "halted: equity depleted"
+        if self.halted_today:
+            return False, "halted for today"
         if self.consecutive_losses >= self.max_consecutive_losses:
-            self.halted_for_review = True
-            return False, "halted: max consecutive losses hit, manual review required"
+            self.halted_today = True
+            return False, f"halted for today: {self.consecutive_losses} losses in a row"
         if self.daily_loss >= self.max_daily_loss_pct * equity:
-            return False, "halted: max daily loss reached, resume tomorrow"
+            self.halted_today = True
+            return False, "halted for today: max daily loss reached"
         return True, ""
-
-    def reset_manual_halt(self) -> None:
-        self.halted_for_review = False
-        self.consecutive_losses = 0

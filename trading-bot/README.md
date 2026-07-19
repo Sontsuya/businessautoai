@@ -17,9 +17,8 @@ this repo claims to be one. What it actually does:
    dry-run (logs what it would do) until you explicitly flip it on.
 
 A positive backtest is evidence of an edge, not a guarantee - markets change,
-spreads/slippage aren't modeled yet, and past patterns can stop working.
-Treat every number here as an upper bound on what you might get live, never
-a promise.
+slippage isn't modeled, and past patterns can stop working. Treat every
+number here as an upper bound on what you might get live, never a promise.
 
 ## Why $20 changes the plan
 
@@ -53,6 +52,12 @@ trading-bot/
   tests/                    unit tests (synthetic data - mechanics only, not proof of profit)
 ```
 
+`src/broker_metaapi.py` also exposes `get_candles`/`get_closed_deals` as the
+only points where `live_runner.py` touches the broker connection - if you
+ever swap MetaApi for a different bridge, those two methods (plus
+`get_account_info`, `has_open_position`, `place_order`) are the whole
+integration surface to reimplement.
+
 ## Setup
 
 ```bash
@@ -83,8 +88,10 @@ Notes on the data:
 - **Only trust the out-of-sample numbers as a go/no-go signal.** If a
   pattern looks great in-sample but falls apart out-of-sample, that's
   overfitting, not an edge.
-- No spread, commission, or slippage is modeled yet. Real HFM costs will
-  eat into every one of these numbers.
+- Spread and commission are modeled as a fixed round-turn cost
+  (`spread_pips`, `commission_per_lot_round_turn` in `config.yaml`) -
+  **put in what HFM actually charges for your account type**, not the
+  defaults. Slippage still isn't modeled.
 
 Pick whichever pattern actually shows a positive out-of-sample expectancy
 and reasonable drawdown, and set it as `strategy:` in `config.yaml`. If
@@ -128,14 +135,18 @@ one by accident doesn't silently arm real orders.
 
 ## Known limitations - read before trusting this with real money
 
-- **No spread/commission/slippage modeling** in the backtester yet. Add
-  a realistic per-trade cost before believing the numbers translate to
-  live results.
-- **Circuit breaker reconciliation**: the live loop's daily-loss /
-  consecutive-loss halt is currently tracked only from trades this
-  process itself placed and observed close. It does not yet reconcile
-  against your MT4/5 closed-trade history, so a restart mid-day or a
-  manually-closed position can make it lose track. Don't treat the halt
+- **Slippage isn't modeled.** Spread and commission are (see above), but
+  getting filled worse than the requested price during fast moves is not
+  - real fills, especially around news, will be worse than the backtest.
+- **Circuit-breaker reconciliation depends on your MetaApi SDK version.**
+  The live loop syncs closed trades from your MT4/5 deal history each
+  cycle (`live_runner._sync_closed_trades`) so the daily-loss /
+  consecutive-loss halt reflects the real account, not just orders this
+  process placed itself - but the exact MetaApi call
+  (`get_deals_by_time_range`) needs to be checked against your installed
+  SDK version's docs before you trust it (see the docstring in
+  `broker_metaapi.py`). If it silently fails, the sync logs an error but
+  trading continues on possibly-stale risk state - don't treat the halt
   as a substitute for watching the account yourself, especially early on.
 - **One instrument, one position at a time** by design - this keeps risk
   bounded and the logic simple for a $20 account; it is not a
@@ -144,6 +155,13 @@ one by accident doesn't silently arm real orders.
   currency matches the quote currency of the traded pair (e.g. USD
   account trading EURUSD). Trading a cross where that's not true needs a
   currency conversion added to `risk_manager.py` first.
+- **Minimum-lot risk overshoot is a warning, not a block.** If HFM's
+  minimum lot size forces more risk onto a trade than your `risk_pct`
+  target, `position_size` logs a warning and takes the trade anyway at
+  the minimum lot. On a shrinking $20 balance this forced minimum becomes
+  a *larger* fraction of equity with every loss - worth deciding
+  deliberately (see "Rules for when to trade" below) rather than leaving
+  as an implicit default.
 
 ## Running tests
 

@@ -14,7 +14,7 @@ def make_cfg(**overrides):
     base = dict(
         contract_size=100000, pip_size=0.0001, min_lot=0.01, lot_step=0.01, max_lot=1.0,
         risk_pct_per_trade=0.05, max_daily_loss_pct=0.5, max_consecutive_losses=10,
-        starting_balance=1000,
+        starting_balance=1000, spread_pips=0.0, commission_per_lot_round_turn=0.0,
     )
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -50,6 +50,42 @@ def test_long_trade_hits_take_profit_and_updates_equity():
     assert trade.pnl > 0
     assert result.final_balance == 1000 + trade.pnl
     assert result.win_rate == 1.0
+
+
+def test_spread_and_commission_reduce_pnl():
+    idx = pd.date_range("2024-01-01", periods=5, freq="1h")
+    price_df = pd.DataFrame(
+        {
+            "open": [1.1000] * 5,
+            "high": [1.1000, 1.1000, 1.1050, 1.1000, 1.1000],
+            "low": [1.1000, 1.1000, 1.0990, 1.1000, 1.1000],
+            "close": [1.1000] * 5,
+        },
+        index=idx,
+    )
+    signal_df = pd.DataFrame(
+        {
+            "signal": [1, 0, 0, 0, 0],
+            "sl_dist": [0.0020, None, None, None, None],
+            "tp_dist": [0.0040, None, None, None, None],
+        },
+        index=idx,
+    )
+
+    cfg_no_cost = make_cfg()
+    cfg_with_cost = make_cfg(spread_pips=1.5, commission_per_lot_round_turn=7.0)
+
+    result_no_cost = run_backtest(price_df, signal_df, cfg_no_cost, starting_balance=1000)
+    result_with_cost = run_backtest(price_df, signal_df, cfg_with_cost, starting_balance=1000)
+
+    trade = result_with_cost.trades[0]
+    lots = trade.lots
+    expected_spread_cost = 1.5 * cfg_with_cost.pip_size * lots * cfg_with_cost.contract_size
+    expected_commission = 7.0 * lots
+    expected_pnl = result_no_cost.trades[0].pnl - expected_spread_cost - expected_commission
+
+    assert abs(trade.pnl - expected_pnl) < 1e-9
+    assert result_with_cost.final_balance < result_no_cost.final_balance
 
 
 def test_short_trade_hits_stop_loss():

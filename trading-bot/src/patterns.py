@@ -108,12 +108,21 @@ def bollinger_strategy(df: pd.DataFrame, cfg) -> pd.DataFrame:
 def orb_strategy(df: pd.DataFrame, cfg) -> pd.DataFrame:
     """Opening range breakout: the classic day-trading setup. Take the
     high/low of the first N minutes of each session, then trade the first
-    breakout of that range for the rest of the day."""
+    breakout of that range for the rest of the day.
+
+    "Session" boundaries are midnight-plus-`orb_session_start_hour` in
+    whatever timezone the data's index is in - e.g. with UTC-indexed data
+    (yfinance's default), set orb_session_start_hour=7 for a London-open
+    session or 13 for a New York-open session; leave it at 0 to just use
+    the data's own midnight. MT4/5 CSV exports are often in broker-server
+    time, not UTC - check your data's timezone before relying on this.
+    """
     tf_minutes = timeframe_to_minutes(cfg.timeframe)
     bars_in_range = max(1, cfg.orb_minutes // tf_minutes)
+    session_start_hour = getattr(cfg, "orb_session_start_hour", 0)
 
     out = _empty_result(df)
-    dates = df.index.normalize()
+    dates = (df.index - pd.Timedelta(hours=session_start_hour)).normalize()
 
     for date in pd.unique(dates):
         day_mask = dates == date

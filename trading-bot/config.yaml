@@ -20,8 +20,15 @@ max_lot: 1.0
 # --- Risk management (your explicit choice: fixed 5% of balance risked per trade) ---
 risk_pct_per_trade: 0.05
 max_daily_loss_pct: 0.15     # halt new trades for the rest of the day past this
-max_consecutive_losses: 3    # halt and require manual review after N losses in a row
+max_consecutive_losses: 3    # halt new trades for the rest of the day after N losses in a row
 starting_balance: 20.0
+
+# --- Trading costs (this is what makes a backtest honest instead of fantasy) ---
+# Check HFM's actual spread/commission for your specific account type and
+# put real numbers here - these defaults are rough EURUSD retail-spread
+# ballpark figures, not a quote from your account.
+spread_pips: 1.2                    # typical retail EURUSD spread, applied as a round-turn cost
+commission_per_lot_round_turn: 0.0  # USD per 1.0 lot round turn; raise this if you're on a Zero/ECN account
 
 # --- Strategy parameters ---
 ema_fast: 20
@@ -34,6 +41,9 @@ atr_period: 14
 atr_mult_sl: 1.5
 atr_mult_tp: 3.0
 orb_minutes: 60
+orb_session_start_hour: 0    # UTC hour the ORB session "day" starts at (0=data's own midnight,
+                             # 7=London open, 13=New York open) - only meaningful if your data's
+                             # index is in UTC (true for yfinance); check MT4/5 CSV exports first
 bollinger_period: 20
 bollinger_std: 2.0
 

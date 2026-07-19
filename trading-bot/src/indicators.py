@@ -6,7 +6,10 @@ import pandas as pd
 
 
 def ema(series: pd.Series, period: int) -> pd.Series:
-    return series.ewm(span=period, adjust=False).mean()
+    # min_periods=period keeps the first `period-1` bars as NaN rather than an
+    # immature average barely different from the seed price - without this,
+    # crossover/trend-filter signals during warmup are based on noise.
+    return series.ewm(span=period, adjust=False, min_periods=period).mean()
 
 
 def rsi(series: pd.Series, period: int = 14) -> pd.Series:
@@ -40,7 +43,3 @@ def bollinger_bands(series: pd.Series, period: int = 20, num_std: float = 2.0):
     upper = mid + num_std * std
     lower = mid - num_std * std
     return upper, mid, lower
-
-
-def rolling_high_low(df: pd.DataFrame, window: int):
-    return df["high"].rolling(window).max(), df["low"].rolling(window).min()
