@@ -173,15 +173,32 @@ on a $20 account, not just what was easiest to code:
 4. **Formal go-live gate** (`min_profit_factor_gate` / `min_oos_trades_gate`,
    default profit factor > 1.3 with >= 30 out-of-sample trades) - see
    above. Enforced automatically, not just a number to eyeball.
+5. **News blackout** (`src/news_calendar.py`) - high-impact news can move
+   price sharply in either direction with wider spreads and worse fills
+   than any backtest can capture, so the bot stays flat around it:
+   - Any open position is force-closed once a blackout window starts
+     (backtester: on the bar the window opens; live: on the next poll
+     cycle), and no new entries are taken until it's over.
+   - **NFP** (US Non-Farm Payrolls) is computed automatically - first
+     Friday of the month, ~12:30 UTC (`auto_blackout_nfp`,
+     `nfp_hour_utc`/`nfp_minute_utc` - this is a DST-naive approximation,
+     see the caveat in `news_calendar.py`) - so it works with zero setup.
+   - Everything else (FOMC, CPI, other central bank releases) needs a
+     manually-maintained `news_events.json` (gitignored - it's your data,
+     not source code). Copy `news_events.example.json` to get started and
+     fill in real dates from a calendar site (ForexFactory, Investing.com).
+   - `news_blackout_minutes_before` / `news_blackout_minutes_after`
+     (default 30/60) control how wide the exclusion window is around each
+     event.
+   - Set `news_blackout_enabled: false` to turn the whole thing off.
 
 Also already in place from the original design: fixed `risk_pct_per_trade`
 position sizing, a same-day daily-loss cap, and a same-day consecutive-loss
 cool-down (both documented in `risk_manager.py`).
 
-Worth discussing further if you want to keep tightening this: a
-high-impact-news blackout window (this bot doesn't currently pull an
-economic calendar), a minimum ATR/volatility filter to avoid dead,
-choppy sessions, and a hard weekly (not just daily) loss cap.
+Worth discussing further if you want to keep tightening this: a minimum
+ATR/volatility filter to avoid dead, choppy sessions, and a hard weekly
+(not just daily) loss cap.
 
 ## Known limitations - read before trusting this with real money
 
@@ -205,10 +222,11 @@ choppy sessions, and a hard weekly (not just daily) loss cap.
   currency matches the quote currency of the traded pair (e.g. USD
   account trading EURUSD). Trading a cross where that's not true needs a
   currency conversion added to `risk_manager.py` first.
-- **No economic-news blackout.** The bot doesn't pull an economic
-  calendar, so it has no concept of "don't trade 30 minutes around NFP" -
-  spread widening and slippage around high-impact news are exactly when
-  the "no slippage modeled" caveat above hurts most.
+- **News blackout covers NFP automatically, everything else manually.**
+  There's no free, reliable economic-calendar API wired in, so FOMC/CPI/etc.
+  dates only get excluded if you maintain `news_events.json` yourself (see
+  "Trading rules" below) - an unmaintained file silently means no
+  protection for those events, not an error.
 
 ## Running tests
 

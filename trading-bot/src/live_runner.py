@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
-from . import patterns
+from . import news_calendar, patterns
 from .broker_metaapi import BrokerAdapter, OrderIntent
 from .gate import check_gate_for_live
 from .risk_manager import RiskManager, position_size
@@ -60,18 +60,29 @@ class LiveRunner:
         self.risk_mgr = RiskManager(cfg.max_daily_loss_pct, cfg.max_consecutive_losses, cfg.max_trades_per_day)
         self._last_sync_time = self.clock()
 
-    async def _flatten_for_weekend_if_needed(self) -> bool:
-        """Rule: no position should be left open into the weekend gap risk.
-        Returns True if this cycle should stop here (either because it just
-        flattened, or because it's simply outside the weekend window is
-        false - only True when the weekend window is active)."""
+    async def _pause_trading_if_needed(self) -> bool:
+        """Rule: no position should be left open into the weekend gap risk
+        or a scheduled high-impact news release. Returns True if this cycle
+        should stop here - either because it just flattened an open
+        position, or because a pause window is active with no position to
+        close."""
         now = self.clock()
-        if now.weekday() != self.cfg.weekend_flatten_weekday or now.hour < self.cfg.weekend_flatten_hour_utc:
+        weekend_active = (
+            now.weekday() == self.cfg.weekend_flatten_weekday and now.hour >= self.cfg.weekend_flatten_hour_utc
+        )
+        news_active = False
+        if not weekend_active and self.cfg.news_blackout_enabled:
+            events = news_calendar.build_blackout_calendar(self.cfg, now - timedelta(days=370), now + timedelta(days=370))
+            news_active = news_calendar.in_blackout(
+                now, events, self.cfg.news_blackout_minutes_before, self.cfg.news_blackout_minutes_after
+            )
+
+        if not (weekend_active or news_active):
             return False
+
         if await self.broker.has_open_position(self.cfg.symbol):
             log.warning(
-                "Flattening %s ahead of the weekend (weekday=%d, hour=%d UTC >= cutoff %d).",
-                self.cfg.symbol, now.weekday(), now.hour, self.cfg.weekend_flatten_hour_utc,
+                "Flattening %s ahead of %s.", self.cfg.symbol, "the weekend" if weekend_active else "a news blackout",
             )
             await self.broker.close_position(self.cfg.symbol)
         return True
@@ -92,7 +103,7 @@ class LiveRunner:
     async def step(self) -> None:
         await self._sync_closed_trades()
 
-        if await self._flatten_for_weekend_if_needed():
+        if await self._pause_trading_if_needed():
             return
 
         df = await self.candle_source()

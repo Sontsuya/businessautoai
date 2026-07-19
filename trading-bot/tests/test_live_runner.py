@@ -32,6 +32,8 @@ def make_cfg(**overrides):
         ema_fast=5, ema_slow=10, ema_trend_filter=20, rsi_period=14, rsi_oversold=30, rsi_overbought=70,
         atr_period=14, atr_mult_sl=1.5, atr_mult_tp=3.0, bollinger_period=20, bollinger_std=2.0, orb_minutes=60,
         weekend_flatten_weekday=4, weekend_flatten_hour_utc=20,
+        news_blackout_enabled=False, news_blackout_minutes_before=30, news_blackout_minutes_after=60,
+        auto_blackout_nfp=True, nfp_hour_utc=12, nfp_minute_utc=30, news_events_file="__nonexistent__.json",
     )
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -165,6 +167,41 @@ def test_run_forever_refuses_live_mode_without_a_passing_gate(tmp_path, monkeypa
 
     with pytest.raises(RuntimeError, match="Refusing to start in LIVE mode"):
         asyncio.run(runner.run_forever())
+
+
+def test_news_blackout_closes_open_position_and_skips_new_entries(tmp_path):
+    events_file = tmp_path / "events.json"
+    events_file.write_text('[{"time": "2024-01-05T12:30:00Z", "title": "Test Event"}]')
+    cfg = make_cfg(
+        news_blackout_enabled=True, auto_blackout_nfp=False, news_events_file=str(events_file),
+        news_blackout_minutes_before=30, news_blackout_minutes_after=60,
+    )
+    broker = StubBroker(equity=1000, open_position=True)
+    df = make_synthetic_ohlc(n=200)
+    during_blackout = datetime(2024, 1, 5, 12, 45, tzinfo=timezone.utc)  # inside the window
+    runner = LiveRunner(cfg, broker=broker, candle_source=lambda: _async_return(df), clock=_fixed_clock(during_blackout))
+
+    asyncio.run(runner.step())
+
+    assert broker.close_position_calls == ["EURUSD"]
+    assert broker.orders == []
+
+
+def test_no_news_blackout_outside_the_window(tmp_path):
+    events_file = tmp_path / "events.json"
+    events_file.write_text('[{"time": "2024-01-05T12:30:00Z", "title": "Test Event"}]')
+    cfg = make_cfg(
+        news_blackout_enabled=True, auto_blackout_nfp=False, news_events_file=str(events_file),
+        news_blackout_minutes_before=30, news_blackout_minutes_after=60,
+    )
+    broker = StubBroker(equity=1000, open_position=True)
+    df = make_synthetic_ohlc(n=200)
+    well_before = datetime(2024, 1, 5, 8, 0, tzinfo=timezone.utc)  # hours before the window opens
+    runner = LiveRunner(cfg, broker=broker, candle_source=lambda: _async_return(df), clock=_fixed_clock(well_before))
+
+    asyncio.run(runner.step())
+
+    assert broker.close_position_calls == []
 
 
 def test_step_syncs_closed_deals_before_checking_risk():

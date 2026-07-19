@@ -53,6 +53,89 @@ def test_position_force_closed_on_last_bar_of_the_week():
     assert trade.exit_time == idx[3]  # Friday 01:00, the last bar before the Monday gap
 
 
+def test_no_new_entry_opens_on_the_weekend_flatten_bar():
+    """Regression test: a position opened on the same bar that triggers the
+    weekend force-close would immediately ride right back into the gap it
+    was meant to avoid - entries on that bar must be blocked."""
+    idx = pd.DatetimeIndex(
+        [
+            "2024-01-04 00:00",  # Thursday
+            "2024-01-04 01:00",  # Thursday
+            "2024-01-05 00:00",  # Friday - signal fires here
+            "2024-01-05 01:00",  # Friday - last bar of the week (would-be entry bar)
+            "2024-01-08 00:00",  # Monday
+            "2024-01-08 01:00",  # Monday
+        ]
+    )
+    price_df = pd.DataFrame(
+        {"open": [1.1000] * 6, "high": [1.1000] * 6, "low": [1.1000] * 6, "close": [1.1000] * 6},
+        index=idx,
+    )
+    signal_df = pd.DataFrame(
+        {
+            "signal": [0, 0, 1, 0, 0, 0],
+            "sl_dist": [None, None, 0.0020, None, None, None],
+            "tp_dist": [None, None, 0.0040, None, None, None],
+        },
+        index=idx,
+    )
+    cfg = make_cfg(weekend_flatten_weekday=4)
+    result = run_backtest(price_df, signal_df, cfg, starting_balance=1000)
+    assert result.total_trades == 0
+
+
+def test_position_force_closed_during_news_blackout(tmp_path):
+    idx = pd.DatetimeIndex(
+        ["2024-01-05 10:00", "2024-01-05 11:00", "2024-01-05 12:00", "2024-01-05 13:00", "2024-01-05 14:00"]
+    )
+    price_df = pd.DataFrame(
+        {"open": [1.1000] * 5, "high": [1.1000] * 5, "low": [1.1000] * 5, "close": [1.1000] * 5},
+        index=idx,
+    )
+    signal_df = pd.DataFrame(
+        {
+            "signal": [1, 0, 0, 0, 0],
+            "sl_dist": [0.0100, None, None, None, None],  # far away, won't be hit
+            "tp_dist": [0.0200, None, None, None, None],  # far away, won't be hit
+        },
+        index=idx,
+    )
+    events_file = tmp_path / "events.json"
+    events_file.write_text('[{"time": "2024-01-05T12:30:00Z", "title": "Test Event"}]')
+
+    cfg = make_cfg(
+        news_blackout_enabled=True, auto_blackout_nfp=False, nfp_hour_utc=12, nfp_minute_utc=30,
+        news_events_file=str(events_file), news_blackout_minutes_before=30, news_blackout_minutes_after=60,
+    )
+    result = run_backtest(price_df, signal_df, cfg, starting_balance=1000)
+
+    assert result.total_trades == 1
+    trade = result.trades[0]
+    assert trade.reason == "news_blackout"
+    assert trade.exit_time == idx[2]  # 12:00, inside the 30min-before/60min-after window of a 12:30 event
+
+
+def test_no_new_entry_during_news_blackout(tmp_path):
+    idx = pd.DatetimeIndex(["2024-01-05 11:00", "2024-01-05 12:00", "2024-01-05 13:00"])
+    price_df = pd.DataFrame(
+        {"open": [1.1000] * 3, "high": [1.1000] * 3, "low": [1.1000] * 3, "close": [1.1000] * 3},
+        index=idx,
+    )
+    signal_df = pd.DataFrame(
+        {"signal": [1, 0, 0], "sl_dist": [0.0020, None, None], "tp_dist": [0.0040, None, None]},
+        index=idx,
+    )
+    events_file = tmp_path / "events.json"
+    events_file.write_text('[{"time": "2024-01-05T12:30:00Z", "title": "Test Event"}]')
+
+    cfg = make_cfg(
+        news_blackout_enabled=True, auto_blackout_nfp=False, nfp_hour_utc=12, nfp_minute_utc=30,
+        news_events_file=str(events_file), news_blackout_minutes_before=30, news_blackout_minutes_after=60,
+    )
+    result = run_backtest(price_df, signal_df, cfg, starting_balance=1000)
+    assert result.total_trades == 0
+
+
 def test_long_trade_hits_take_profit_and_updates_equity():
     idx = pd.date_range("2024-01-01", periods=5, freq="1h")
     price_df = pd.DataFrame(

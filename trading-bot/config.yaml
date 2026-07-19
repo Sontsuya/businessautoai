@@ -57,6 +57,18 @@ bollinger_std: 2.0
 weekend_flatten_weekday: 4
 weekend_flatten_hour_utc: 20
 
+# --- News blackout ---
+# High-impact news can move price sharply in either direction with wider
+# spreads and worse fills than any backtest can capture - safest to just
+# not be in the market when it drops.
+news_blackout_enabled: true
+news_blackout_minutes_before: 30   # stop opening new trades this long before a known event
+news_blackout_minutes_after: 60    # stay out this long after, until spreads/volatility settle
+auto_blackout_nfp: true            # first Friday of the month, ~12:30 UTC - see news_calendar.py for the DST caveat
+nfp_hour_utc: 12
+nfp_minute_utc: 30
+news_events_file: "news_events.json"  # your maintained FOMC/CPI/etc. list - copy news_events.example.json to start
+
 # --- Backtest validation split ---
 out_of_sample_fraction: 0.2   # last 20% of history held out, reported separately
 

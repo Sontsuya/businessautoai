@@ -49,6 +49,14 @@ class Config:
     weekend_flatten_weekday: int
     weekend_flatten_hour_utc: int
 
+    news_blackout_enabled: bool
+    news_blackout_minutes_before: int
+    news_blackout_minutes_after: int
+    auto_blackout_nfp: bool
+    nfp_hour_utc: int
+    nfp_minute_utc: int
+    news_events_file: str
+
     out_of_sample_fraction: float
     min_profit_factor_gate: float
     min_oos_trades_gate: int
@@ -97,6 +105,13 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         bollinger_std=raw["bollinger_std"],
         weekend_flatten_weekday=raw.get("weekend_flatten_weekday", 4),
         weekend_flatten_hour_utc=raw.get("weekend_flatten_hour_utc", 20),
+        news_blackout_enabled=raw.get("news_blackout_enabled", True),
+        news_blackout_minutes_before=raw.get("news_blackout_minutes_before", 30),
+        news_blackout_minutes_after=raw.get("news_blackout_minutes_after", 60),
+        auto_blackout_nfp=raw.get("auto_blackout_nfp", True),
+        nfp_hour_utc=raw.get("nfp_hour_utc", 12),
+        nfp_minute_utc=raw.get("nfp_minute_utc", 30),
+        news_events_file=raw.get("news_events_file", "news_events.json"),
         out_of_sample_fraction=raw["out_of_sample_fraction"],
         min_profit_factor_gate=raw.get("min_profit_factor_gate", 1.3),
         min_oos_trades_gate=raw.get("min_oos_trades_gate", 30),

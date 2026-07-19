@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from . import news_calendar
 from .risk_manager import RiskManager, position_size
 
 
@@ -126,6 +127,7 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
     sizing_warnings = 0
 
     weekend_flatten_weekday = getattr(cfg, "weekend_flatten_weekday", None)
+    blackout_events = news_calendar.build_blackout_calendar(cfg, df.index[0].to_pydatetime(), df.index[-1].to_pydatetime())
 
     for i in range(1, len(df)):
         ts = df.index[i]
@@ -133,13 +135,18 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
         prev = df.iloc[i - 1]
         day = ts.date()
 
+        is_last_bar_of_week = weekend_flatten_weekday is not None and ts.weekday() == weekend_flatten_weekday and (
+            i == len(df) - 1 or df.index[i + 1].date() != day
+        )
+        blackout_now = news_calendar.in_blackout(
+            ts, blackout_events,
+            getattr(cfg, "news_blackout_minutes_before", 30), getattr(cfg, "news_blackout_minutes_after", 60),
+        )
+
         if position is not None:
             direction = position["direction"]
             sl_hit = bar["low"] <= position["sl"] if direction == 1 else bar["high"] >= position["sl"]
             tp_hit = bar["high"] >= position["tp"] if direction == 1 else bar["low"] <= position["tp"]
-            is_last_bar_of_week = weekend_flatten_weekday is not None and ts.weekday() == weekend_flatten_weekday and (
-                i == len(df) - 1 or df.index[i + 1].date() != day
-            )
 
             exit_price = None
             reason = None
@@ -149,6 +156,8 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
                 exit_price, reason = position["tp"], "tp"
             elif is_last_bar_of_week:
                 exit_price, reason = bar["close"], "weekend_flatten"
+            elif blackout_now:
+                exit_price, reason = bar["close"], "news_blackout"
 
             if exit_price is not None:
                 gross_pnl = (exit_price - position["entry"]) * direction * position["lots"] * cfg.contract_size
@@ -162,7 +171,10 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
                 risk_mgr.record_trade_result(day, pnl)
                 position = None
 
-        if position is None and prev["signal"] != 0:
+        # A position opened on the same bar that just triggered a forced
+        # flatten would immediately ride right back into the gap/blackout it
+        # was meant to avoid - block new entries on that bar too.
+        if position is None and prev["signal"] != 0 and not is_last_bar_of_week and not blackout_now:
             sl_dist, tp_dist = prev["sl_dist"], prev["tp_dist"]
             if not pd.isna(sl_dist) and sl_dist > 0:
                 can_trade, _ = risk_mgr.can_trade(day, equity)
