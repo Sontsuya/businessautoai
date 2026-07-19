@@ -1,0 +1,90 @@
+"""Loads config.yaml + .env into a single plain object used across the bot."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass
+class Config:
+    symbol: str
+    timeframe: str
+    history_years: int
+    strategy: str
+
+    contract_size: float
+    pip_size: float
+    min_lot: float
+    lot_step: float
+    max_lot: float
+
+    risk_pct_per_trade: float
+    max_daily_loss_pct: float
+    max_consecutive_losses: int
+    starting_balance: float
+
+    ema_fast: int
+    ema_slow: int
+    ema_trend_filter: int
+    rsi_period: int
+    rsi_oversold: float
+    rsi_overbought: float
+    atr_period: int
+    atr_mult_sl: float
+    atr_mult_tp: float
+    orb_minutes: int
+    bollinger_period: int
+    bollinger_std: float
+
+    out_of_sample_fraction: float
+
+    metaapi_token: str = field(default="")
+    metaapi_account_id: str = field(default="")
+    live_trading: bool = field(default=False)
+    confirm_live: str = field(default="")
+
+
+def load_config(path: str | os.PathLike | None = None) -> Config:
+    load_dotenv(REPO_ROOT / ".env")
+    cfg_path = Path(path) if path else REPO_ROOT / "config.yaml"
+    with open(cfg_path, "r") as f:
+        raw = yaml.safe_load(f)
+
+    return Config(
+        symbol=raw["symbol"],
+        timeframe=raw["timeframe"],
+        history_years=raw["history_years"],
+        strategy=raw["strategy"],
+        contract_size=raw["contract_size"],
+        pip_size=raw["pip_size"],
+        min_lot=raw["min_lot"],
+        lot_step=raw["lot_step"],
+        max_lot=raw["max_lot"],
+        risk_pct_per_trade=raw["risk_pct_per_trade"],
+        max_daily_loss_pct=raw["max_daily_loss_pct"],
+        max_consecutive_losses=raw["max_consecutive_losses"],
+        starting_balance=raw["starting_balance"],
+        ema_fast=raw["ema_fast"],
+        ema_slow=raw["ema_slow"],
+        ema_trend_filter=raw["ema_trend_filter"],
+        rsi_period=raw["rsi_period"],
+        rsi_oversold=raw["rsi_oversold"],
+        rsi_overbought=raw["rsi_overbought"],
+        atr_period=raw["atr_period"],
+        atr_mult_sl=raw["atr_mult_sl"],
+        atr_mult_tp=raw["atr_mult_tp"],
+        orb_minutes=raw["orb_minutes"],
+        bollinger_period=raw["bollinger_period"],
+        bollinger_std=raw["bollinger_std"],
+        out_of_sample_fraction=raw["out_of_sample_fraction"],
+        metaapi_token=os.environ.get("METAAPI_TOKEN", ""),
+        metaapi_account_id=os.environ.get("METAAPI_ACCOUNT_ID", ""),
+        live_trading=os.environ.get("LIVE_TRADING", "false").strip().lower() == "true",
+        confirm_live=os.environ.get("CONFIRM_LIVE", ""),
+    )

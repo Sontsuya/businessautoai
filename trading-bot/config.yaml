@@ -1,0 +1,41 @@
+# Trading bot configuration. All values here are starting defaults -
+# review every one of them before running against a real account.
+
+symbol: "EURUSD"
+timeframe: "1h"          # yfinance interval string; also used to pace live_runner
+history_years: 5
+
+strategy: "ema_trend"     # one of: ema_trend, rsi_reversion, orb, bollinger, all (backtest compares all)
+
+# --- Account / instrument specifics (defaults are EURUSD, standard-lot math) ---
+# HFM Cent accounts quote balance/pip-value in cents; if you use one, divide
+# balance_usd and pip_value_per_lot by 100 consistently, or keep everything
+# in account-currency units - just be consistent everywhere.
+contract_size: 100000      # units per 1.0 lot
+pip_size: 0.0001           # price move that equals 1 pip for this symbol
+min_lot: 0.01
+lot_step: 0.01
+max_lot: 1.0
+
+# --- Risk management (your explicit choice: fixed 5% of balance risked per trade) ---
+risk_pct_per_trade: 0.05
+max_daily_loss_pct: 0.15     # halt new trades for the rest of the day past this
+max_consecutive_losses: 3    # halt and require manual review after N losses in a row
+starting_balance: 20.0
+
+# --- Strategy parameters ---
+ema_fast: 20
+ema_slow: 50
+ema_trend_filter: 200
+rsi_period: 14
+rsi_oversold: 30
+rsi_overbought: 70
+atr_period: 14
+atr_mult_sl: 1.5
+atr_mult_tp: 3.0
+orb_minutes: 60
+bollinger_period: 20
+bollinger_std: 2.0
+
+# --- Backtest validation split ---
+out_of_sample_fraction: 0.2   # last 20% of history held out, reported separately

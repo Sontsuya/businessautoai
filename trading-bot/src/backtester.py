@@ -1,0 +1,188 @@
+"""Event-driven backtest engine.
+
+Modeling simplifications worth knowing about (all conservative-leaning,
+not chosen to flatter results):
+
+* Entries execute at the *next* bar's open after the signal bar closes -
+  no look-ahead.
+* If a bar's high/low would hit both the stop-loss and take-profit, the
+  stop-loss is assumed to hit first (worst case for the strategy).
+* A position isn't checked for exit on the same bar it was opened - the
+  first exit check happens on the following bar. This slightly
+  understates how fast a stop can be hit, but avoids ambiguity about
+  what happened before vs. after the entry within one bar.
+* No spread/commission/slippage is modeled yet. Real HFM spreads and
+  swaps will eat into every one of these numbers - treat backtest output
+  as an upper bound on real performance, not a forecast.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from .risk_manager import RiskManager, position_size
+
+
+@dataclass
+class Trade:
+    entry_time: object
+    exit_time: object
+    direction: int
+    entry_price: float
+    exit_price: float
+    lots: float
+    pnl: float
+    reason: str
+
+
+@dataclass
+class BacktestResult:
+    trades: list = field(default_factory=list)
+    equity_curve: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
+    starting_balance: float = 0.0
+    final_balance: float = 0.0
+    sizing_warnings: int = 0
+
+    @property
+    def total_trades(self) -> int:
+        return len(self.trades)
+
+    @property
+    def win_rate(self) -> float:
+        if not self.trades:
+            return 0.0
+        wins = sum(1 for t in self.trades if t.pnl > 0)
+        return wins / len(self.trades)
+
+    @property
+    def profit_factor(self) -> float:
+        gains = sum(t.pnl for t in self.trades if t.pnl > 0)
+        losses = -sum(t.pnl for t in self.trades if t.pnl < 0)
+        if losses == 0:
+            return float("inf") if gains > 0 else 0.0
+        return gains / losses
+
+    @property
+    def expectancy(self) -> float:
+        if not self.trades:
+            return 0.0
+        return sum(t.pnl for t in self.trades) / len(self.trades)
+
+    @property
+    def total_return_pct(self) -> float:
+        if self.starting_balance == 0:
+            return 0.0
+        return (self.final_balance / self.starting_balance - 1) * 100
+
+    @property
+    def max_drawdown_pct(self) -> float:
+        if self.equity_curve.empty:
+            return 0.0
+        running_max = self.equity_curve.cummax()
+        drawdown = (self.equity_curve - running_max) / running_max
+        return drawdown.min() * 100
+
+    @property
+    def longest_losing_streak(self) -> int:
+        streak = longest = 0
+        for t in self.trades:
+            if t.pnl < 0:
+                streak += 1
+                longest = max(longest, streak)
+            else:
+                streak = 0
+        return longest
+
+    def summary(self) -> str:
+        pf = self.profit_factor
+        pf_str = f"{pf:.2f}" if np.isfinite(pf) else "inf (no losing trades)"
+        return (
+            f"Trades: {self.total_trades}\n"
+            f"Win rate: {self.win_rate:.1%}\n"
+            f"Profit factor: {pf_str}\n"
+            f"Expectancy/trade: ${self.expectancy:.4f}\n"
+            f"Total return: {self.total_return_pct:.1f}% "
+            f"(${self.starting_balance:.2f} -> ${self.final_balance:.2f})\n"
+            f"Max drawdown: {self.max_drawdown_pct:.1f}%\n"
+            f"Longest losing streak: {self.longest_losing_streak}\n"
+            f"Sizing warnings (min-lot risk overshoot): {self.sizing_warnings}"
+        )
+
+
+def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_balance: float | None = None) -> BacktestResult:
+    df = price_df.join(signal_df, how="left")
+    equity = starting_balance if starting_balance is not None else cfg.starting_balance
+    starting = equity
+
+    risk_mgr = RiskManager(cfg.max_daily_loss_pct, cfg.max_consecutive_losses)
+    position = None
+    trades: list[Trade] = []
+    equity_curve = {}
+    sizing_warnings = 0
+
+    for i in range(1, len(df)):
+        ts = df.index[i]
+        bar = df.iloc[i]
+        prev = df.iloc[i - 1]
+        day = ts.date()
+
+        if position is not None:
+            direction = position["direction"]
+            sl_hit = bar["low"] <= position["sl"] if direction == 1 else bar["high"] >= position["sl"]
+            tp_hit = bar["high"] >= position["tp"] if direction == 1 else bar["low"] <= position["tp"]
+
+            exit_price = None
+            reason = None
+            if sl_hit:
+                exit_price, reason = position["sl"], "sl"
+            elif tp_hit:
+                exit_price, reason = position["tp"], "tp"
+
+            if exit_price is not None:
+                pnl = (exit_price - position["entry"]) * direction * position["lots"] * cfg.contract_size
+                equity += pnl
+                trades.append(
+                    Trade(position["entry_time"], ts, direction, position["entry"], exit_price, position["lots"], pnl, reason)
+                )
+                risk_mgr.record_trade_result(day, pnl)
+                position = None
+
+        if position is None and not pd.isna(prev.get("signal", 0)) and prev["signal"] != 0:
+            sl_dist, tp_dist = prev["sl_dist"], prev["tp_dist"]
+            if not pd.isna(sl_dist) and sl_dist > 0:
+                can_trade, _ = risk_mgr.can_trade(day, equity)
+                if can_trade:
+                    sizing = position_size(
+                        equity, cfg.risk_pct_per_trade, sl_dist, cfg.pip_size, cfg.contract_size,
+                        cfg.min_lot, cfg.lot_step, cfg.max_lot,
+                    )
+                    if sizing.warning:
+                        sizing_warnings += 1
+                    if sizing.lots > 0:
+                        direction = int(prev["signal"])
+                        entry_price = bar["open"]
+                        position = {
+                            "direction": direction,
+                            "entry": entry_price,
+                            "sl": entry_price - direction * sl_dist,
+                            "tp": entry_price + direction * tp_dist,
+                            "lots": sizing.lots,
+                            "entry_time": ts,
+                        }
+
+        equity_curve[ts] = equity
+
+    return BacktestResult(
+        trades=trades,
+        equity_curve=pd.Series(equity_curve),
+        starting_balance=starting,
+        final_balance=equity,
+        sizing_warnings=sizing_warnings,
+    )
+
+
+def walk_forward_split(df: pd.DataFrame, out_of_sample_fraction: float) -> tuple[pd.DataFrame, pd.DataFrame]:
+    split_idx = int(len(df) * (1 - out_of_sample_fraction))
+    return df.iloc[:split_idx], df.iloc[split_idx:]
