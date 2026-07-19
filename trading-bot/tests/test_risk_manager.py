@@ -16,14 +16,16 @@ def test_position_size_basic():
     assert abs(result.risk_amount - 50) < 1e-6
 
 
-def test_position_size_flags_min_lot_overshoot_on_tiny_account():
+def test_position_size_skips_trade_when_min_lot_overshoots_risk():
     result = position_size(
         equity=20, risk_pct=0.05, stop_distance_price=0.0020, pip_size=0.0001,
         contract_size=100000, min_lot=0.01, lot_step=0.01, max_lot=1.0,
     )
-    # target risk = $1.00, but the broker's minimum lot (0.01) already risks $2.00
-    assert result.lots == 0.01
-    assert result.warning is not None
+    # target risk = $1.00, but the broker's minimum lot (0.01) would risk $2.00 -
+    # policy is to skip rather than force an oversized trade onto a small account
+    assert result.lots == 0.0
+    assert result.risk_amount == 0.0
+    assert "Skipped" in result.warning
 
 
 def test_position_size_invalid_stop_distance():
@@ -86,6 +88,25 @@ def test_win_resets_consecutive_loss_counter():
     rm.record_trade_result(day, -5)
     can, reason = rm.can_trade(day, 100)
     assert not can
+
+
+def test_max_trades_per_day_caps_new_entries():
+    rm = RiskManager(max_daily_loss_pct=0.9, max_consecutive_losses=10, max_trades_per_day=2)
+    day = "2024-01-01"
+    can, _ = rm.can_trade(day, 100)
+    assert can
+    rm.record_trade_opened(day)
+    can, _ = rm.can_trade(day, 100)
+    assert can
+    rm.record_trade_opened(day)
+
+    can, reason = rm.can_trade(day, 100)
+    assert not can
+    assert "daily cap" in reason
+
+    # a new day resets the count
+    can, _ = rm.can_trade("2024-01-02", 100)
+    assert can
 
 
 def test_equity_depleted_halts_regardless_of_other_counters():

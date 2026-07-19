@@ -21,6 +21,7 @@ import pandas as pd
 
 from . import patterns
 from .broker_metaapi import BrokerAdapter, OrderIntent
+from .gate import check_gate_for_live
 from .risk_manager import RiskManager, position_size
 
 log = logging.getLogger(__name__)
@@ -51,12 +52,29 @@ def _closing_deals_pnl(deals: list[dict], symbol: str) -> list[tuple[object, flo
 
 
 class LiveRunner:
-    def __init__(self, cfg, broker: BrokerAdapter | None = None, candle_source=None):
+    def __init__(self, cfg, broker: BrokerAdapter | None = None, candle_source=None, clock=None):
         self.cfg = cfg
         self.broker = broker or BrokerAdapter(cfg)
         self.candle_source = candle_source or (lambda: self.broker.get_candles(cfg.symbol, cfg.timeframe))
-        self.risk_mgr = RiskManager(cfg.max_daily_loss_pct, cfg.max_consecutive_losses)
-        self._last_sync_time = datetime.now(timezone.utc)
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.risk_mgr = RiskManager(cfg.max_daily_loss_pct, cfg.max_consecutive_losses, cfg.max_trades_per_day)
+        self._last_sync_time = self.clock()
+
+    async def _flatten_for_weekend_if_needed(self) -> bool:
+        """Rule: no position should be left open into the weekend gap risk.
+        Returns True if this cycle should stop here (either because it just
+        flattened, or because it's simply outside the weekend window is
+        false - only True when the weekend window is active)."""
+        now = self.clock()
+        if now.weekday() != self.cfg.weekend_flatten_weekday or now.hour < self.cfg.weekend_flatten_hour_utc:
+            return False
+        if await self.broker.has_open_position(self.cfg.symbol):
+            log.warning(
+                "Flattening %s ahead of the weekend (weekday=%d, hour=%d UTC >= cutoff %d).",
+                self.cfg.symbol, now.weekday(), now.hour, self.cfg.weekend_flatten_hour_utc,
+            )
+            await self.broker.close_position(self.cfg.symbol)
+        return True
 
     async def _sync_closed_trades(self) -> None:
         try:
@@ -73,6 +91,9 @@ class LiveRunner:
 
     async def step(self) -> None:
         await self._sync_closed_trades()
+
+        if await self._flatten_for_weekend_if_needed():
+            return
 
         df = await self.candle_source()
         warmup = max(self.cfg.ema_trend_filter, self.cfg.atr_period, self.cfg.bollinger_period) + 2
@@ -118,10 +139,23 @@ class LiveRunner:
 
         intent = OrderIntent(self.cfg.symbol, direction, sizing.lots, sl_price, tp_price)
         result = await self.broker.place_order(intent)
+        self.risk_mgr.record_trade_opened(day)
         log.info("Order intent processed: %s", result)
 
     async def run_forever(self, poll_seconds: int | None = None) -> None:
         interval = poll_seconds or patterns.timeframe_to_minutes(self.cfg.timeframe) * 60
+
+        if self.broker.live_enabled:
+            gate_ok, gate_reason = check_gate_for_live(self.cfg)
+            if not gate_ok:
+                raise RuntimeError(
+                    f"Refusing to start in LIVE mode: {gate_reason}. Run "
+                    f"scripts/run_backtest.py for this symbol/timeframe/strategy "
+                    f"and confirm it passes, or set LIVE_TRADING=false to keep "
+                    f"running in dry-run."
+                )
+            log.warning("Go-live gate passed: %s", gate_reason)
+
         await self.broker.connect()
         log.info("Live runner started: %s %s, polling every %ds", self.cfg.symbol, self.cfg.timeframe, interval)
         while True:

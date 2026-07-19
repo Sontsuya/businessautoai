@@ -27,6 +27,7 @@ class Config:
     risk_pct_per_trade: float
     max_daily_loss_pct: float
     max_consecutive_losses: int
+    max_trades_per_day: int
     starting_balance: float
     spread_pips: float
     commission_per_lot_round_turn: float
@@ -45,7 +46,12 @@ class Config:
     bollinger_period: int
     bollinger_std: float
 
+    weekend_flatten_weekday: int
+    weekend_flatten_hour_utc: int
+
     out_of_sample_fraction: float
+    min_profit_factor_gate: float
+    min_oos_trades_gate: int
 
     metaapi_token: str = field(default="")
     metaapi_account_id: str = field(default="")
@@ -72,6 +78,7 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         risk_pct_per_trade=raw["risk_pct_per_trade"],
         max_daily_loss_pct=raw["max_daily_loss_pct"],
         max_consecutive_losses=raw["max_consecutive_losses"],
+        max_trades_per_day=raw.get("max_trades_per_day", 999),
         starting_balance=raw["starting_balance"],
         spread_pips=raw.get("spread_pips", 0.0),
         commission_per_lot_round_turn=raw.get("commission_per_lot_round_turn", 0.0),
@@ -88,7 +95,11 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         orb_session_start_hour=raw.get("orb_session_start_hour", 0),
         bollinger_period=raw["bollinger_period"],
         bollinger_std=raw["bollinger_std"],
+        weekend_flatten_weekday=raw.get("weekend_flatten_weekday", 4),
+        weekend_flatten_hour_utc=raw.get("weekend_flatten_hour_utc", 20),
         out_of_sample_fraction=raw["out_of_sample_fraction"],
+        min_profit_factor_gate=raw.get("min_profit_factor_gate", 1.3),
+        min_oos_trades_gate=raw.get("min_oos_trades_gate", 30),
         metaapi_token=os.environ.get("METAAPI_TOKEN", ""),
         metaapi_account_id=os.environ.get("METAAPI_ACCOUNT_ID", ""),
         live_trading=os.environ.get("LIVE_TRADING", "false").strip().lower() == "true",

@@ -115,6 +115,19 @@ class BrokerAdapter:
         until = datetime.now(timezone.utc)
         return await self._connection.get_deals_by_time_range(since, until)
 
+    async def close_position(self, symbol: str) -> None:
+        """Close any open position(s) on `symbol` - used for the weekend flatten rule.
+
+        NOTE: verify `close_positions_by_symbol` against your installed
+        metaapi-cloud-sdk version's docs - some versions may instead require
+        closing by individual position id via get_positions().
+        """
+        if not self.live_enabled:
+            log.info("[DRY-RUN] Would close open position(s) on %s ahead of the weekend.", symbol)
+            return
+        await self._connection.close_positions_by_symbol(symbol)
+        log.info("Closed open position(s) on %s ahead of the weekend.", symbol)
+
     async def place_order(self, intent: OrderIntent) -> dict | None:
         if not self.live_enabled:
             log.info(

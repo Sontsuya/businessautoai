@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src import data_fetcher, patterns
 from src.backtester import run_backtest, walk_forward_split
 from src.config import load_config
+from src.gate import evaluate_gate, write_gate_status
 
 
 def main() -> None:
@@ -53,13 +54,28 @@ def main() -> None:
         print(in_result.summary())
         print(f"\n--- Out-of-sample ({cfg.out_of_sample_fraction:.0%} of history, held out) ---")
         print(oos_result.summary())
+
+        if strategy_arg != "all":
+            passed, detail = evaluate_gate(
+                oos_result.profit_factor, oos_result.total_trades, cfg.min_profit_factor_gate, cfg.min_oos_trades_gate,
+            )
+            write_gate_status(cfg.symbol, cfg.timeframe, name, passed, oos_result.profit_factor, oos_result.total_trades, detail)
+            verdict = "PASS" if passed else "FAIL"
+            print(f"\nGo-live gate: {verdict} - {detail}")
+            print(f"(recorded to data/gate_status.json - live_runner checks this before allowing LIVE_TRADING=true)")
         print()
+
+    if strategy_arg == "all":
+        print(
+            "No go-live gate was recorded because --strategy all was used - "
+            "run again with a specific strategy to record a gate result for it."
+        )
 
     print(
         "Reminder: out-of-sample results are the honest number - if a "
         "pattern looks great in-sample but falls apart out-of-sample, "
-        "that's overfitting, not a real edge. No spread/commission is "
-        "modeled yet, so treat all of this as an upper bound."
+        "that's overfitting, not a real edge. Spread/commission are modeled "
+        "but slippage isn't, so treat all of this as an upper bound."
     )
 
 

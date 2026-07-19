@@ -28,9 +28,11 @@ EURUSD) already risks about $0.10 per pip - a typical 20-30 pip stop can
 burn 10-15%+ of a $20 balance in one trade, no matter what risk percentage
 you configure. A Cent account gives you finer-grained sizing so the
 "risk 5% per trade" rule in `config.yaml` can actually be hit instead of
-overshot. `src/risk_manager.py` will log an explicit warning any time the
-broker's minimum lot size forces you to risk more than intended - watch
-for that warning in the backtest output and in live logs.
+overshot. `src/risk_manager.py` **skips any trade** where the broker's
+minimum lot size would overshoot your risk target rather than forcing it
+through - so on a Standard account, expect the bot to sit out a lot of
+setups it would otherwise take. Watch the backtest's "sizing warnings"
+count: if it's high, that's the account type talking, not the strategy.
 
 ## Project layout
 
@@ -43,11 +45,12 @@ trading-bot/
     indicators.py          EMA / RSI / ATR / Bollinger Bands
     patterns.py             the 4 strategies + shared indicator prep
     backtester.py           event-driven backtest engine + metrics
-    risk_manager.py         position sizing + daily/consecutive-loss circuit breakers
+    risk_manager.py         position sizing + daily-loss/streak/trade-count circuit breakers
+    gate.py                 go-live gate: pass/fail record checked before LIVE_TRADING
     broker_metaapi.py       live order execution via MetaApi (dry-run by default)
     live_runner.py          the live monitoring/execution loop
   scripts/
-    run_backtest.py         CLI: backtest one or all patterns
+    run_backtest.py         CLI: backtest one or all patterns, records the go-live gate
     run_live.py              CLI: run the live loop
   tests/                    unit tests (synthetic data - mechanics only, not proof of profit)
 ```
@@ -99,6 +102,15 @@ none of them do, that is a real, useful answer - it means you don't have
 an edge yet on this symbol/timeframe, and going live would just be
 gambling with extra steps.
 
+Once you run with a single named strategy (not `--strategy all`), the
+script also checks the out-of-sample result against a **go-live gate**
+(`min_profit_factor_gate` / `min_oos_trades_gate` in `config.yaml`,
+default profit factor > 1.3 with >= 30 out-of-sample trades) and records
+a pass/fail to `data/gate_status.json`. `live_runner.py` reads this file
+and refuses to start with `LIVE_TRADING=true` unless it shows a pass for
+the exact symbol/timeframe/strategy currently configured - so a good
+number you saw once can't be misremembered into a live decision later.
+
 ## Step 2 - Connect to HFM via MetaApi (demo account first)
 
 1. Create a free account at metaapi.cloud.
@@ -131,7 +143,45 @@ LIVE_TRADING=true
 CONFIRM_LIVE=I_UNDERSTAND_THE_RISK
 ```
 Both are required - this is intentionally two separate flags so flipping
-one by accident doesn't silently arm real orders.
+one by accident doesn't silently arm real orders. A third gate applies
+automatically: `run_live.py` will refuse to start in LIVE mode unless
+`data/gate_status.json` records a pass for your exact
+symbol/timeframe/strategy (see the go-live gate above) - if it refuses,
+re-run the backtest rather than working around the check.
+
+## Trading rules (risk discipline, decided deliberately - not just defaults)
+
+These came out of a direct conversation about how to minimize losses
+on a $20 account, not just what was easiest to code:
+
+1. **Skip the trade if the minimum lot size overshoots your risk target**
+   (`risk_manager.position_size`). On a Standard account, the broker's
+   0.01 minimum lot can risk more than `risk_pct_per_trade` allows - and
+   that overshoot gets *worse* as the balance shrinks after each loss.
+   Rather than force an oversized trade through, the bot skips it
+   entirely and logs why. Expect fewer trades on a small Standard
+   account; a Cent account will hit this far less often.
+2. **Max trades per day** (`max_trades_per_day`, default 2). A day-trading
+   discipline cap independent of win/loss - take your best setup(s) and
+   stop, rather than overtrading or revenge-trading after a loss.
+3. **Flatten before the weekend** (`weekend_flatten_weekday` /
+   `weekend_flatten_hour_utc`, default Friday). Forex can gap over the
+   weekend with no way to react or hold a stop; the backtester force-closes
+   any open position on the last bar of the trading week, and the live
+   runner closes any open position once the configured cutoff hour hits
+   on the configured weekday, skipping new entries until the next check.
+4. **Formal go-live gate** (`min_profit_factor_gate` / `min_oos_trades_gate`,
+   default profit factor > 1.3 with >= 30 out-of-sample trades) - see
+   above. Enforced automatically, not just a number to eyeball.
+
+Also already in place from the original design: fixed `risk_pct_per_trade`
+position sizing, a same-day daily-loss cap, and a same-day consecutive-loss
+cool-down (both documented in `risk_manager.py`).
+
+Worth discussing further if you want to keep tightening this: a
+high-impact-news blackout window (this bot doesn't currently pull an
+economic calendar), a minimum ATR/volatility filter to avoid dead,
+choppy sessions, and a hard weekly (not just daily) loss cap.
 
 ## Known limitations - read before trusting this with real money
 
@@ -155,13 +205,10 @@ one by accident doesn't silently arm real orders.
   currency matches the quote currency of the traded pair (e.g. USD
   account trading EURUSD). Trading a cross where that's not true needs a
   currency conversion added to `risk_manager.py` first.
-- **Minimum-lot risk overshoot is a warning, not a block.** If HFM's
-  minimum lot size forces more risk onto a trade than your `risk_pct`
-  target, `position_size` logs a warning and takes the trade anyway at
-  the minimum lot. On a shrinking $20 balance this forced minimum becomes
-  a *larger* fraction of equity with every loss - worth deciding
-  deliberately (see "Rules for when to trade" below) rather than leaving
-  as an implicit default.
+- **No economic-news blackout.** The bot doesn't pull an economic
+  calendar, so it has no concept of "don't trade 30 minutes around NFP" -
+  spread widening and slippage around high-impact news are exactly when
+  the "no slippage modeled" caveat above hurts most.
 
 ## Running tests
 

@@ -110,7 +110,7 @@ class BacktestResult:
             f"(${self.starting_balance:.2f} -> ${self.final_balance:.2f})\n"
             f"Max drawdown: {self.max_drawdown_pct:.1f}%\n"
             f"Longest losing streak: {self.longest_losing_streak}\n"
-            f"Sizing warnings (min-lot risk overshoot): {self.sizing_warnings}"
+            f"Signals skipped (min-lot would overshoot risk target): {self.sizing_warnings}"
         )
 
 
@@ -119,11 +119,13 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
     equity = starting_balance if starting_balance is not None else cfg.starting_balance
     starting = equity
 
-    risk_mgr = RiskManager(cfg.max_daily_loss_pct, cfg.max_consecutive_losses)
+    risk_mgr = RiskManager(cfg.max_daily_loss_pct, cfg.max_consecutive_losses, cfg.max_trades_per_day)
     position = None
     trades: list[Trade] = []
     equity_curve = {}
     sizing_warnings = 0
+
+    weekend_flatten_weekday = getattr(cfg, "weekend_flatten_weekday", None)
 
     for i in range(1, len(df)):
         ts = df.index[i]
@@ -135,6 +137,9 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
             direction = position["direction"]
             sl_hit = bar["low"] <= position["sl"] if direction == 1 else bar["high"] >= position["sl"]
             tp_hit = bar["high"] >= position["tp"] if direction == 1 else bar["low"] <= position["tp"]
+            is_last_bar_of_week = weekend_flatten_weekday is not None and ts.weekday() == weekend_flatten_weekday and (
+                i == len(df) - 1 or df.index[i + 1].date() != day
+            )
 
             exit_price = None
             reason = None
@@ -142,6 +147,8 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
                 exit_price, reason = position["sl"], "sl"
             elif tp_hit:
                 exit_price, reason = position["tp"], "tp"
+            elif is_last_bar_of_week:
+                exit_price, reason = bar["close"], "weekend_flatten"
 
             if exit_price is not None:
                 gross_pnl = (exit_price - position["entry"]) * direction * position["lots"] * cfg.contract_size
@@ -177,6 +184,7 @@ def run_backtest(price_df: pd.DataFrame, signal_df: pd.DataFrame, cfg, starting_
                             "lots": sizing.lots,
                             "entry_time": ts,
                         }
+                        risk_mgr.record_trade_opened(day)
 
         equity_curve[ts] = equity
 

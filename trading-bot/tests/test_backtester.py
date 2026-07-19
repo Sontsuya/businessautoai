@@ -14,10 +14,43 @@ def make_cfg(**overrides):
     base = dict(
         contract_size=100000, pip_size=0.0001, min_lot=0.01, lot_step=0.01, max_lot=1.0,
         risk_pct_per_trade=0.05, max_daily_loss_pct=0.5, max_consecutive_losses=10,
-        starting_balance=1000, spread_pips=0.0, commission_per_lot_round_turn=0.0,
+        max_trades_per_day=999, starting_balance=1000, spread_pips=0.0, commission_per_lot_round_turn=0.0,
     )
     base.update(overrides)
     return SimpleNamespace(**base)
+
+
+def test_position_force_closed_on_last_bar_of_the_week():
+    idx = pd.DatetimeIndex(
+        [
+            "2024-01-04 00:00",  # Thursday
+            "2024-01-04 01:00",  # Thursday
+            "2024-01-05 00:00",  # Friday
+            "2024-01-05 01:00",  # Friday - last bar of the week
+            "2024-01-08 00:00",  # Monday
+            "2024-01-08 01:00",  # Monday
+        ]
+    )
+    price_df = pd.DataFrame(
+        {"open": [1.1000] * 6, "high": [1.1000] * 6, "low": [1.1000] * 6, "close": [1.1000] * 6},
+        index=idx,
+    )
+    signal_df = pd.DataFrame(
+        {
+            "signal": [1, 0, 0, 0, 0, 0],
+            "sl_dist": [0.0100, None, None, None, None, None],  # far away, won't be hit
+            "tp_dist": [0.0200, None, None, None, None, None],  # far away, won't be hit
+        },
+        index=idx,
+    )
+
+    cfg = make_cfg(weekend_flatten_weekday=4)  # Friday
+    result = run_backtest(price_df, signal_df, cfg, starting_balance=1000)
+
+    assert result.total_trades == 1
+    trade = result.trades[0]
+    assert trade.reason == "weekend_flatten"
+    assert trade.exit_time == idx[3]  # Friday 01:00, the last bar before the Monday gap
 
 
 def test_long_trade_hits_take_profit_and_updates_equity():

@@ -3,4 +3,5 @@ __pycache__/
 *.pyc
 .env
 data/*.csv
+data/gate_status.json
 .pytest_cache/

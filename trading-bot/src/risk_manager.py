@@ -34,8 +34,14 @@ def position_size(
     respecting the broker's minimum lot size and lot step.
 
     On very small accounts the minimum lot is often coarser than what the
-    target risk needs - this function flags that case via `warning` instead
-    of silently under- or over-risking.
+    target risk needs. Policy choice made here: when even the minimum lot
+    would risk more than the target, the trade is SKIPPED (lots=0) rather
+    than forced through at the minimum - on a shrinking account, a forced
+    minimum-lot trade risks a growing fraction of equity with every loss,
+    which is the opposite of what a risk manager should do. `warning` still
+    explains why, so you can see how often this is happening (frequent
+    skips on a $20 account point at needing a Cent account for finer
+    sizing, not a bug).
     """
     target_risk_amount = equity * risk_pct
 
@@ -54,17 +60,17 @@ def position_size(
     steps = math.floor(raw_lots / lot_step)
     lots = steps * lot_step
 
-    warning = None
     if lots < min_lot:
-        lots = min_lot
-        actual_risk = lots * pips * pip_value_per_lot
+        min_lot_risk = min_lot * pips * pip_value_per_lot
         warning = (
-            f"Target risk (${target_risk_amount:.2f}) is smaller than what the "
-            f"broker's minimum lot ({min_lot}) risks at this stop distance "
-            f"(${actual_risk:.2f}, {actual_risk / equity:.1%} of equity). "
-            f"Consider a Cent account for finer sizing, or widen/tighten the "
-            f"strategy's stop."
+            f"Skipped: minimum lot ({min_lot}) would risk ${min_lot_risk:.2f} "
+            f"({min_lot_risk / equity:.1%} of equity) against a ${target_risk_amount:.2f} "
+            f"({target_risk_amount / equity:.1%}) target. Consider a Cent account for "
+            f"finer sizing, or widen/tighten the strategy's stop."
         )
+        return SizingResult(0.0, 0.0, target_risk_amount, warning)
+
+    warning = None
     lots = min(lots, max_lot)
     actual_risk = lots * pips * pip_value_per_lot
 
@@ -91,13 +97,20 @@ class RiskManager:
 
     Equity depletion (balance <= 0) is a separate, unconditional halt -
     there's nothing to size a trade against at that point.
+
+    max_trades_per_day is a deliberate day-trading discipline rule, not a
+    safety-net like the other two: it caps how many *new* positions can be
+    opened in a calendar day regardless of win/loss, to prevent overtrading
+    and revenge-trading after a loss. Set it high (e.g. 999) to disable.
     """
 
-    def __init__(self, max_daily_loss_pct: float, max_consecutive_losses: int):
+    def __init__(self, max_daily_loss_pct: float, max_consecutive_losses: int, max_trades_per_day: int = 999):
         self.max_daily_loss_pct = max_daily_loss_pct
         self.max_consecutive_losses = max_consecutive_losses
+        self.max_trades_per_day = max_trades_per_day
         self.consecutive_losses = 0
         self.daily_loss = 0.0
+        self.trades_opened_today = 0
         self._current_day = None
         self.halted_today = False
 
@@ -106,6 +119,7 @@ class RiskManager:
             self._current_day = day
             self.daily_loss = 0.0
             self.consecutive_losses = 0
+            self.trades_opened_today = 0
             self.halted_today = False
 
     def record_trade_result(self, day, pnl: float) -> None:
@@ -116,12 +130,18 @@ class RiskManager:
         else:
             self.consecutive_losses = 0
 
+    def record_trade_opened(self, day) -> None:
+        self._roll_day(day)
+        self.trades_opened_today += 1
+
     def can_trade(self, day, equity: float) -> tuple[bool, str]:
         self._roll_day(day)
         if equity <= 0:
             return False, "halted: equity depleted"
         if self.halted_today:
             return False, "halted for today"
+        if self.trades_opened_today >= self.max_trades_per_day:
+            return False, f"halted for today: reached the {self.max_trades_per_day}-trade daily cap"
         if self.consecutive_losses >= self.max_consecutive_losses:
             self.halted_today = True
             return False, f"halted for today: {self.consecutive_losses} losses in a row"
